@@ -32,7 +32,7 @@ class HealthViewModelTest {
     }
 
     @Test
-    fun emitsSuccessWhenApiReturnsHealthReport() = runTest {
+    fun emitsSuccessWhenApiReturnsHealthReport() = runTest(dispatcher) {
         val sample = HealthResponseDto(
             status = "degraded",
             service = "aevora-api",
@@ -60,7 +60,7 @@ class HealthViewModelTest {
     }
 
     @Test
-    fun emitsErrorWhenApiFails() = runTest {
+    fun emitsErrorWhenApiFails() = runTest(dispatcher) {
         val fakeRepo = object : HealthRepository {
             override suspend fun fetchHealth(): Result<HealthResponseDto> =
                 Result.failure(IllegalStateException("Network unreachable"))

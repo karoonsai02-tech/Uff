@@ -104,8 +104,12 @@ class MainActivity : ComponentActivity() {
                     fileChooserParams: FileChooserParams?
                 ): Boolean {
                     this@MainActivity.filePathCallback?.onReceiveValue(null)
+                    val intent = fileChooserParams?.createIntent()
+                    if (intent == null) {
+                        this@MainActivity.filePathCallback = null
+                        return false
+                    }
                     this@MainActivity.filePathCallback = filePathCallback
-                    val intent = fileChooserParams?.createIntent() ?: return false
                     return try {
                         fileChooserLauncher.launch(intent)
                         true
