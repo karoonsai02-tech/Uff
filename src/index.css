@@ -1,0 +1,46 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Manrope", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  --surface-canvas: #F4F0E8;
+  --surface-panel: #FAF7F2;
+  --surface-hairline: #DED7C9;
+  --ink-primary: #141312;
+  --ink-muted: #5C564E;
+  --gold-accent: #9A7D43;
+}
+
+.dark {
+  --surface-canvas: #0B0B0D;
+  --surface-panel: #121215;
+  --surface-hairline: #25252B;
+  --ink-primary: #F4F0E8;
+  --ink-muted: #A69F93;
+  --gold-accent: #C6A769;
+}
+
+html {
+  font-family: var(--font-sans);
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--surface-canvas);
+  color: var(--ink-primary);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "AEVORA — Beyond Connection",
+  "description": "AEVORA Foundation (Milestone 0 & 1): Android Kotlin/Compose scaffold, NestJS/PostgreSQL/Prisma/Redis backend, Docker/CI infra, architecture docs, and live verification console.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

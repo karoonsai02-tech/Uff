@@ -1,0 +1,410 @@
+// AEVORA Milestone 1 Baseline Relational Schema
+// PostgreSQL 16 + Prisma ORM
+// Phase 2 tables (stories, story_views, close_circle_members, collections) are intentionally omitted until Phase 2.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  ACTIVE
+  PENDING_VERIFICATION
+  SUSPENDED
+  DEACTIVATED
+  DELETED
+}
+
+enum UserRole {
+  USER
+  SUPPORT
+  MODERATOR
+  ADMIN
+  SUPERADMIN
+}
+
+enum AccountVisibility {
+  PUBLIC
+  PRIVATE
+}
+
+enum FollowStatus {
+  PENDING
+  ACCEPTED
+}
+
+enum PostVisibility {
+  PUBLIC
+  FOLLOWERS_ONLY
+}
+
+enum PostStatus {
+  PUBLISHED
+  REMOVED
+  ARCHIVED
+}
+
+enum MediaType {
+  IMAGE
+  VIDEO
+}
+
+enum MediaProcessingStatus {
+  PENDING_UPLOAD
+  UPLOADED
+  PROCESSING
+  READY
+  FAILED
+}
+
+enum CommentStatus {
+  VISIBLE
+  REMOVED
+  DELETED
+}
+
+enum NotificationType {
+  FOLLOW
+  FOLLOW_REQUEST
+  FOLLOW_ACCEPTED
+  LIKE
+  COMMENT
+  MESSAGE_AVAILABLE
+  MODERATION_NOTICE
+}
+
+enum ReportTargetType {
+  USER
+  POST
+  COMMENT
+  MESSAGE
+}
+
+enum ReportStatus {
+  OPEN
+  TRIAGED
+  ESCALATED
+  RESOLVED
+  REJECTED
+}
+
+enum DevicePlatform {
+  ANDROID
+  IOS
+  WEB
+}
+
+model User {
+  id                 String     @id @default(uuid()) @db.Uuid
+  email              String     @db.VarChar(320)
+  normalizedEmail    String     @unique @map("normalized_email") @db.VarChar(320)
+  username           String     @db.VarChar(32)
+  normalizedUsername String     @unique @map("normalized_username") @db.VarChar(32)
+  passwordHash       String     @map("password_hash") @db.Text
+  status             UserStatus @default(PENDING_VERIFICATION)
+  role               UserRole   @default(USER)
+  emailVerifiedAt    DateTime?  @map("email_verified_at") @db.Timestamptz(6)
+  createdAt          DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  profile            Profile?
+  sessions           Session[]
+  devices            Device[]
+  following          Follow[]             @relation("FollowerRelation")
+  followers          Follow[]             @relation("FollowedRelation")
+  posts              Post[]
+  media              Media[]
+  likes              Like[]
+  comments           Comment[]
+  bookmarks          Bookmark[]
+  notificationsRecv  Notification[]       @relation("NotificationRecipient")
+  notificationsActed Notification[]       @relation("NotificationActor")
+  memberships        ConversationMember[]
+  messagesSent       Message[]
+  blocksInitiated    Block[]              @relation("BlockerRelation")
+  blocksReceived     Block[]              @relation("BlockedRelation")
+  reportsFiled       Report[]             @relation("ReporterRelation")
+  moderationActions  ModerationAction[]   @relation("ModeratorRelation")
+
+  @@index([status])
+  @@map("users")
+}
+
+model Profile {
+  userId            String            @id @map("user_id") @db.Uuid
+  displayName       String            @map("display_name") @db.VarChar(80)
+  bio               String            @default("") @db.VarChar(500)
+  avatarMediaId     String?           @map("avatar_media_id") @db.Uuid
+  website           String?           @db.VarChar(255)
+  accountVisibility AccountVisibility @default(PUBLIC) @map("account_visibility")
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user        User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  avatarMedia Media? @relation("ProfileAvatar", fields: [avatarMediaId], references: [id], onDelete: SetNull)
+
+  @@map("profiles")
+}
+
+model Session {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  refreshTokenHash String    @unique @map("refresh_token_hash") @db.Char(64)
+  deviceMetadata   String?   @map("device_metadata") @db.VarChar(255)
+  expiresAt        DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model Device {
+  id         String         @id @default(uuid()) @db.Uuid
+  userId     String         @map("user_id") @db.Uuid
+  pushToken  String         @unique @map("push_token") @db.VarChar(512)
+  platform   DevicePlatform
+  lastSeenAt DateTime       @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  revokedAt  DateTime?      @map("revoked_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@map("devices")
+}
+
+// DB CHECK constraint in SQL migration enforces follower_id <> followed_id
+model Follow {
+  followerId String       @map("follower_id") @db.Uuid
+  followedId String       @map("followed_id") @db.Uuid
+  status     FollowStatus @default(ACCEPTED)
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  follower User @relation("FollowerRelation", fields: [followerId], references: [id], onDelete: Cascade)
+  followed User @relation("FollowedRelation", fields: [followedId], references: [id], onDelete: Cascade)
+
+  @@id([followerId, followedId])
+  @@index([followedId, status, createdAt])
+  @@map("follows")
+}
+
+model Post {
+  id         String         @id @default(uuid()) @db.Uuid
+  authorId   String         @map("author_id") @db.Uuid
+  caption    String         @default("") @db.VarChar(2200)
+  visibility PostVisibility @default(PUBLIC)
+  status     PostStatus     @default(PUBLISHED)
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt  DateTime?      @map("deleted_at") @db.Timestamptz(6)
+
+  author    User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  media     PostMedia[]
+  likes     Like[]
+  comments  Comment[]
+  bookmarks Bookmark[]
+
+  @@index([authorId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([status, visibility, createdAt(sort: Desc), id(sort: Desc)])
+  @@map("posts")
+}
+
+model Media {
+  id               String                @id @default(uuid()) @db.Uuid
+  ownerId          String                @map("owner_id") @db.Uuid
+  storageKey       String                @unique @map("storage_key") @db.VarChar(512)
+  mediaType        MediaType             @map("media_type")
+  mimeType         String                @map("mime_type") @db.VarChar(128)
+  sizeBytes        BigInt                @map("size_bytes")
+  width            Int?
+  height           Int?
+  durationSeconds  Int?                  @map("duration_seconds")
+  processingStatus MediaProcessingStatus @default(PENDING_UPLOAD) @map("processing_status")
+  checksum         String                @db.VarChar(128)
+  createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  owner       User        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  postLinks   PostMedia[]
+  usedAvatars Profile[]   @relation("ProfileAvatar")
+
+  @@index([ownerId, processingStatus])
+  @@map("media")
+}
+
+model PostMedia {
+  postId   String @map("post_id") @db.Uuid
+  mediaId  String @map("media_id") @db.Uuid
+  position Int
+
+  post  Post  @relation(fields: [postId], references: [id], onDelete: Cascade)
+  media Media @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+
+  @@id([postId, mediaId])
+  @@unique([postId, position])
+  @@map("post_media")
+}
+
+model Like {
+  userId    String   @map("user_id") @db.Uuid
+  postId    String   @map("post_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@id([userId, postId])
+  @@index([postId, createdAt(sort: Desc)])
+  @@map("likes")
+}
+
+model Comment {
+  id              String        @id @default(uuid()) @db.Uuid
+  postId          String        @map("post_id") @db.Uuid
+  authorId        String        @map("author_id") @db.Uuid
+  parentCommentId String?       @map("parent_comment_id") @db.Uuid
+  body            String        @db.VarChar(1000)
+  status          CommentStatus @default(VISIBLE)
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt       DateTime?     @map("deleted_at") @db.Timestamptz(6)
+
+  post    Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author  User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parent  Comment?  @relation("CommentReplies", fields: [parentCommentId], references: [id], onDelete: Cascade)
+  replies Comment[] @relation("CommentReplies")
+
+  @@index([postId, createdAt(sort: Asc), id(sort: Asc)])
+  @@index([authorId])
+  @@map("comments")
+}
+
+model Bookmark {
+  userId    String   @map("user_id") @db.Uuid
+  postId    String   @map("post_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@id([userId, postId])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("bookmarks")
+}
+
+model Notification {
+  id          String           @id @default(uuid()) @db.Uuid
+  recipientId String           @map("recipient_id") @db.Uuid
+  actorId     String?          @map("actor_id") @db.Uuid
+  type        NotificationType
+  objectType  String           @map("object_type") @db.VarChar(48)
+  objectId    String           @map("object_id") @db.Uuid
+  readAt      DateTime?        @map("read_at") @db.Timestamptz(6)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  recipient User  @relation("NotificationRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  actor     User? @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([recipientId, readAt, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+model Conversation {
+  id        String   @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  members  ConversationMember[]
+  messages Message[]
+
+  @@map("conversations")
+}
+
+model ConversationMember {
+  conversationId String    @map("conversation_id") @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  joinedAt       DateTime  @default(now()) @map("joined_at") @db.Timestamptz(6)
+  lastReadAt     DateTime? @map("last_read_at") @db.Timestamptz(6)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([conversationId, userId])
+  @@index([userId])
+  @@map("conversation_members")
+}
+
+model Message {
+  id                   String    @id @default(uuid()) @db.Uuid
+  conversationId       String    @map("conversation_id") @db.Uuid
+  senderId             String    @map("sender_id") @db.Uuid
+  body                 String    @db.VarChar(4000)
+  contentType          String    @default("text/plain") @map("content_type") @db.VarChar(64)
+  clientIdempotencyKey String    @map("client_idempotency_key") @db.VarChar(128)
+  sentAt               DateTime  @default(now()) @map("sent_at") @db.Timestamptz(6)
+  deliveredAt          DateTime? @map("delivered_at") @db.Timestamptz(6)
+  readAt               DateTime? @map("read_at") @db.Timestamptz(6)
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, clientIdempotencyKey])
+  @@index([conversationId, createdAt(sort: Desc), id(sort: Desc)])
+  @@map("messages")
+}
+
+// DB CHECK constraint in SQL migration enforces blocker_id <> blocked_id
+model Block {
+  blockerId String   @map("blocker_id") @db.Uuid
+  blockedId String   @map("blocked_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  blocker User @relation("BlockerRelation", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked User @relation("BlockedRelation", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@id([blockerId, blockedId])
+  @@index([blockedId])
+  @@map("blocks")
+}
+
+model Report {
+  id         String           @id @default(uuid()) @db.Uuid
+  reporterId String           @map("reporter_id") @db.Uuid
+  targetType ReportTargetType @map("target_type")
+  targetId   String           @map("target_id") @db.Uuid
+  reason     String           @db.VarChar(120)
+  details    String?          @db.VarChar(2000)
+  status     ReportStatus     @default(OPEN)
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  reporter User @relation("ReporterRelation", fields: [reporterId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([targetType, targetId])
+  @@map("reports")
+}
+
+// Append-only audit log of moderation and admin actions
+model ModerationAction {
+  id          String           @id @default(uuid()) @db.Uuid
+  moderatorId String           @map("moderator_id") @db.Uuid
+  targetType  ReportTargetType @map("target_type")
+  targetId    String           @map("target_id") @db.Uuid
+  action      String           @db.VarChar(80)
+  reason      String           @db.VarChar(500)
+  metadata    Json?
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  moderator User @relation("ModeratorRelation", fields: [moderatorId], references: [id], onDelete: Restrict)
+
+  @@index([targetType, targetId])
+  @@index([moderatorId, createdAt(sort: Desc)])
+  @@map("moderation_actions")
+}

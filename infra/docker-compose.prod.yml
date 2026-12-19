@@ -1,0 +1,75 @@
+# AEVORA Production Deployment Configuration
+# Deploy independently of GitHub on any Docker-capable cloud VM/cluster.
+# Prerequisites:
+#   - Managed PostgreSQL 16 (TLS, private VPC) referenced by DATABASE_URL
+#   - Private S3-compatible object storage (R2/S3/GCS) for user photos & videos
+#   - Real secrets supplied via infra/.env.production (never committed to Git)
+#
+# Usage:
+#   docker compose -f infra/docker-compose.prod.yml --env-file infra/.env.production up -d
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: aevora-prod-redis
+    restart: always
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD required}"]
+    volumes:
+      - aevora_prod_redis:/data
+    networks:
+      - internal
+    # Intentionally no public ports published
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  api:
+    image: ${AEVORA_API_IMAGE:?Set immutable AEVORA_API_IMAGE tag}
+    container_name: aevora-prod-api
+    restart: always
+    depends_on:
+      redis:
+        condition: service_healthy
+    env_file:
+      - .env.production
+    environment:
+      NODE_ENV: production
+      API_PORT: 4000
+    networks:
+      - internal
+    read_only: true
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4000/api/v1/health/live || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: aevora-prod-caddy
+    restart: always
+    depends_on:
+      - api
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - aevora_prod_caddy_data:/data
+      - aevora_prod_caddy_config:/config
+    networks:
+      - internal
+
+networks:
+  internal:
+    driver: bridge
+
+volumes:
+  aevora_prod_redis:
+  aevora_prod_caddy_data:
+  aevora_prod_caddy_config:

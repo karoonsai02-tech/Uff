@@ -1,0 +1,50 @@
+# Dependencies & builds
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+*.log
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Environment files & secrets (NEVER commit real credentials)
+.env
+.env.*
+!.env.example
+!backend/.env.example
+!admin/.env.example
+!infra/.env.production.example
+
+# Signing keys, certificates & mobile credentials
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+*.key
+*.mobileprovision
+google-services.json
+GoogleService-Info.plist
+firebase-adminsdk-*.json
+local.properties
+
+# Android & Gradle build outputs
+.gradle/
+*.apk
+*.aab
+*.ap_
+
+# User-uploaded media & local runtime data (use S3-compatible object storage)
+data/
+uploads/
+media_uploads/
+*.dump
+*.dump.sha256
+*.sql.gz
+backups/
