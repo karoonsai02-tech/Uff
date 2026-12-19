@@ -19,7 +19,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          BAD_FILES="$(git ls-files | grep -E '(^|/)(\.env($|\.(?!example))|debug\.keystore|.*\.jks$|.*\.p12$|.*\.pem$|.*\.key$|google-services\.json|GoogleService-Info\.plist|firebase-adminsdk-.*\.json|data/|uploads/|.*\.dump$)' -P || true)"
+          BAD_FILES="$(git ls-files | grep -P '(^|/)\.env($|\.(?!example))|(^|/)debug\.keystore$|\.(jks|p12|pem|key)$|(^|/)google-services\.json$|(^|/)GoogleService-Info\.plist$|(^|/)firebase-adminsdk-.*\.json$|^data/|^uploads/|^media_uploads/|^backups/|\.dump$' || true)"
           if [[ -n "${BAD_FILES}" ]]; then
             echo "::error::Forbidden sensitive or runtime files tracked in Git:"
             echo "${BAD_FILES}"
@@ -44,9 +44,13 @@ jobs:
         with:
           node-version: "22"
       - name: Install backend dependencies
-        run: npm ci || npm install
+        run: npm install --no-audit --no-fund
       - name: Validate Prisma schema
         run: npx prisma validate
+        env:
+          DATABASE_URL: "postgresql://ci:ci@localhost:5432/aevora_ci?schema=public"
+      - name: Generate Prisma client
+        run: npx prisma generate
         env:
           DATABASE_URL: "postgresql://ci:ci@localhost:5432/aevora_ci?schema=public"
       - name: Typecheck backend
@@ -69,8 +73,10 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
       - name: Run Android unit tests and assemble debug APK
-        run: gradle testDebugUnitTest assembleDebug
+        run: gradle testDebugUnitTest assembleDebug --no-daemon
 
   web-app:
     name: Web App — Typecheck & Production Build
@@ -80,6 +86,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: npm ci || npm install
-      - run: npm run lint
-      - run: npm run build
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps --no-audit --no-fund
+      - name: Typecheck
+        run: npm run lint
+      - name: Production build
+        run: npm run build

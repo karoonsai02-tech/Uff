@@ -41,10 +41,10 @@ local.properties
 *.ap_
 
 # User-uploaded media & local runtime data (use S3-compatible object storage)
-data/
-uploads/
-media_uploads/
+/data/
+/uploads/
+/media_uploads/
 *.dump
 *.dump.sha256
 *.sql.gz
-backups/
+/backups/
